@@ -1,0 +1,12 @@
+{
+  "name": "invoice-function",
+  "version": "1.0.0",
+  "private": true,
+  "main": "runtime.js",
+  "scripts": {
+    "start": "node runtime.js"
+  },
+  "dependencies": {
+    "kafkajs": "^2.2.4"
+  }
+}

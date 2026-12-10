@@ -1,0 +1,158 @@
+# SOA Shop - the whole system. Start everything with:  docker compose up --build
+# Open the app at http://localhost:8080 and RabbitMQ's UI at http://localhost:15672 (guest/guest)
+
+services:
+  # ---------------------------------------------------------------- entry point
+  # LOAD BALANCER: the only container reachable from your browser (besides the
+  # RabbitMQ UI). Spreads /api and WebSocket traffic over the two gateways and
+  # serves the frontend pieces.
+  nginx:
+    build: ./nginx
+    ports:
+      - "8080:80"
+    depends_on:
+      - gateway-1
+      - gateway-2
+      - shell
+      - mfe-orders
+      - mfe-notifications
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- frontend
+  # The shell + two MICRO FRONTENDS, each built and served by its own container.
+  shell:
+    build: ./frontend/shell
+    restart: unless-stopped
+
+  mfe-orders:
+    build: ./frontend/mfe-orders
+    restart: unless-stopped
+
+  mfe-notifications:
+    build: ./frontend/mfe-notifications
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- API gateways
+  # Two instances of the SAME image (scalability). Redis links their WebSockets.
+  gateway-1:
+    build: ./gateway
+    environment:
+      GATEWAY_ID: gateway-1
+      JWT_SECRET: ${JWT_SECRET}
+      REDIS_URL: redis://redis:6379
+      AUTH_URL: http://auth:3000
+      ORDERS_URL: http://orders:3000
+      INVENTORY_URL: http://inventory:3000
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  gateway-2:
+    build: ./gateway
+    environment:
+      GATEWAY_ID: gateway-2
+      JWT_SECRET: ${JWT_SECRET}
+      REDIS_URL: redis://redis:6379
+      AUTH_URL: http://auth:3000
+      ORDERS_URL: http://orders:3000
+      INVENTORY_URL: http://inventory:3000
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- microservices
+  auth:
+    build: ./services/auth
+    environment:
+      JWT_SECRET: ${JWT_SECRET}   # same secret: auth signs, gateways verify
+    restart: unless-stopped
+
+  orders:
+    build: ./services/orders
+    environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672
+      KAFKA_BROKER: kafka:9092
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+  inventory:
+    build: ./services/inventory
+    environment:
+      RABBITMQ_URL: amqp://rabbitmq:5672
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  notifications:
+    build: ./services/notifications
+    environment:
+      KAFKA_BROKER: kafka:9092
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # FaaS: the invoice function and the small runtime that triggers it.
+  invoice-function:
+    build: ./services/invoice-function
+    environment:
+      KAFKA_BROKER: kafka:9092
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- infrastructure
+  # MESSAGE BROKER (commands / work queues)
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    ports:
+      - "15672:15672"   # management UI: http://localhost:15672  (guest / guest)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # EVENT STREAMING (events log). Single node in KRaft mode (no ZooKeeper).
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # IN-MEMORY STORE used as pub/sub between the gateways (scalable WebSockets)
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
