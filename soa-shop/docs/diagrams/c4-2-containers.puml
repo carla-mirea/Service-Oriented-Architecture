@@ -1,0 +1,48 @@
+@startuml c4-2-containers
+!include <C4/C4_Container>
+!include _style.iuml
+LAYOUT_TOP_DOWN()
+HIDE_STEREOTYPE()
+title Container Diagram - SOA Shop
+
+Person(user, "User", "Customer or administrator")
+
+System_Boundary(shop, "SOA Shop") {
+  Container(web, "Web app", "React shell + 2 micro frontends", "Runs in the browser")
+  Container(nginx, "Load balancer", "nginx", "Round-robin over gateways, serves the frontends")
+  Container(gw, "API gateway (x2)", "Node.js, Express, Socket.IO", "JWT authentication, routing, WebSockets")
+  ContainerDb(redis, "Redis", "Pub/sub", "Shares WebSocket rooms between gateways")
+
+  Container(auth, "Auth service", "Node.js", "Checks passwords, issues JWT")
+  Container(inventory, "Inventory service", "Node.js", "Keeps and reserves stock")
+  Container(orders, "Orders service", "Node.js", "Creates orders, publishes events")
+  Container(notif, "Notifications service", "Node.js", "Turns events into user messages")
+  Container(faas, "Invoice function", "FaaS, Node.js", "Generates an invoice per confirmed order")
+
+  ContainerQueue(rabbit, "RabbitMQ", "Message broker", "Commands: inventory.reserve, inventory.results")
+  ContainerQueue(kafka, "Kafka", "Event streaming", "Events: orders.events, invoices.events")
+}
+
+Rel_D(user, web, "Uses", "HTTPS")
+Rel_R(web, nginx, "REST + WebSocket", "JSON / WS")
+Rel_D(nginx, gw, "Forwards", "HTTP / WS")
+Rel_R(gw, redis, "Socket.IO adapter", "pub/sub")
+
+Rel_D(gw, auth, "login", "REST")
+Rel_D(gw, inventory, "stock", "REST")
+Rel_D(gw, orders, "orders", "REST")
+
+Rel_D(orders, rabbit, "Reserve commands", "AMQP")
+Rel_U(inventory, rabbit, "Consumes, replies", "AMQP")
+Rel_D(orders, kafka, "Publishes events")
+Rel_D(notif, kafka, "Consumes events")
+Rel_D(faas, kafka, "Triggered by OrderConfirmed")
+Rel_U(notif, redis, "Emits to user rooms")
+
+Lay_R(auth, inventory)
+Lay_R(inventory, orders)
+Lay_R(orders, notif)
+Lay_R(notif, faas)
+Lay_R(rabbit, kafka)
+
+@enduml

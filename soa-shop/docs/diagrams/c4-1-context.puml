@@ -1,0 +1,16 @@
+@startuml c4-1-context
+!include <C4/C4_Context>
+!include _style.iuml
+LAYOUT_TOP_DOWN()
+HIDE_STEREOTYPE()
+title System Context - SOA Shop
+
+Person(customer, "Customer", "Places orders and follows their status live")
+Person(admin, "Administrator", "Sees all orders and manages stock")
+
+System(shop, "SOA Shop", "Online ordering system built from microservices, message brokers and micro frontends")
+
+Rel_D(customer, shop, "Places orders, receives notifications", "HTTPS, WebSocket")
+Rel_D(admin, shop, "Monitors orders, updates stock", "HTTPS, WebSocket")
+
+@enduml

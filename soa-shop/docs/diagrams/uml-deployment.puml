@@ -1,0 +1,70 @@
+@startuml uml-deployment
+!include _style.iuml
+skinparam nodesep 45
+skinparam ranksep 75
+skinparam node {
+  BackgroundColor #F7F9FC
+  BorderColor #8A9BB0
+}
+skinparam rectangle {
+  BackgroundColor #E8F0FB
+  BorderColor #438DD5
+}
+skinparam queue {
+  BackgroundColor #FFF4D6
+  BorderColor #C9A227
+}
+skinparam database {
+  BackgroundColor #FDE7E4
+  BorderColor #C7524A
+}
+title Deployment Diagram - Docker Compose
+
+actor "Browser" as browser
+
+node "Developer PC  /  Docker Desktop (WSL 2)  /  network soa-shop_default" as net {
+  rectangle "nginx\n:80 -> host :8080" as nginx
+
+  rectangle "Frontend containers" as fe #FFFFFF {
+    rectangle "shell\n(nginx, static)" as shell
+    rectangle "mfe-orders\n(nginx, static)" as mfo
+    rectangle "mfe-notifications\n(nginx, static)" as mfn
+  }
+
+  rectangle "API gateways (node:22)" as gws #FFFFFF {
+    rectangle "gateway-1" as g1
+    rectangle "gateway-2" as g2
+  }
+  database "redis\n(redis:7)" as redis
+
+  rectangle "Microservices (node:22)" as svcs #FFFFFF {
+    rectangle "auth" as auth
+    rectangle "inventory" as inv
+    rectangle "orders" as orders
+    rectangle "invoice-function" as faas
+    rectangle "notifications" as notif
+  }
+
+  queue "rabbitmq\n(:15672 -> host)" as rabbit
+  queue "kafka\n(apache/kafka:3.9)" as kafka
+}
+
+browser -right-> nginx : HTTP / WS\n:8080
+nginx -left-> fe : static files
+nginx -down-> gws : /api, /socket.io
+gws -right- redis : pub/sub (Socket.IO adapter)
+gws -down-> svcs : REST
+inv -down-> rabbit : AMQP
+orders -down-> rabbit : AMQP
+orders -down-> kafka
+notif -down-> kafka
+faas -down-> kafka
+notif -up-> redis : emit
+shell -[hidden]down- mfo
+mfo -[hidden]down- mfn
+notif -[hidden]right- orders
+orders -[hidden]right- faas
+faas -[hidden]right- inv
+inv -[hidden]right- auth
+g1 -[hidden]right- g2
+@enduml

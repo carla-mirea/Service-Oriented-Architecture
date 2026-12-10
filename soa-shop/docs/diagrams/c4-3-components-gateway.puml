@@ -1,0 +1,27 @@
+@startuml c4-3-components-gateway
+!include <C4/C4_Component>
+!include _style.iuml
+LAYOUT_TOP_DOWN()
+HIDE_STEREOTYPE()
+title Component Diagram - API Gateway
+
+Container(nginx, "Load balancer", "nginx", "Sends REST and WebSocket traffic")
+
+Container_Boundary(gw, "API gateway") {
+  Component(authmw, "authenticate()", "Express middleware", "Verifies the JWT; 401 if missing or invalid")
+  Component(fwd, "forward()", "Express handler", "Routes /api/<service>/... and adds x-user-* headers")
+  Component(ws, "Socket.IO server", "WebSockets", "JWT on connect; rooms user:<name> and admins")
+  Component(adapter, "Redis adapter", "@socket.io/redis-adapter", "Shares rooms between gateway instances")
+}
+
+Container(svc, "Microservices", "Node.js", "auth, orders, inventory")
+ContainerDb(redis, "Redis", "Pub/sub", "")
+
+Rel_D(nginx, authmw, "REST /api/*", "HTTP")
+Rel_D(nginx, ws, "WebSocket", "WS")
+Rel_D(authmw, fwd, "Valid token")
+Rel_D(fwd, svc, "Forwards request", "HTTP + x-user-*")
+Rel_D(ws, adapter, "Uses")
+Rel_D(adapter, redis, "Publish / subscribe")
+
+@enduml

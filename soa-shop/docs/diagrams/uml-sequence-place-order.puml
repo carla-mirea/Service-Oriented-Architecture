@@ -1,0 +1,64 @@
+@startuml uml-sequence-place-order
+!include _style.iuml
+skinparam dpi 150
+skinparam sequenceMessageAlign direction
+hide footbox
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 220
+skinparam ParticipantPadding 22
+skinparam BoxPadding 8
+skinparam sequence {
+  LifeLineBorderColor #888888
+  ParticipantBackgroundColor #E8F0FB
+  ParticipantBorderColor #438DD5
+  ActorBorderColor #08427B
+}
+title Sequence Diagram - Placing an Order
+autonumber
+
+actor "User\n(browser)" as U
+participant "nginx" as N
+box "API gateways" #F4F6F8
+  participant "Gateway 2" as G2
+  participant "Gateway 1" as G1
+end box
+participant "Orders" as O
+queue "RabbitMQ" as R
+participant "Inventory" as I
+queue "Kafka" as K
+participant "Notifications" as NS
+participant "Invoice\nfunction" as F
+database "Redis" as RD
+
+note over U, G1 : The user's WebSocket was opened earlier on Gateway 1
+
+U -> N : POST /api/orders\n(Bearer JWT)
+N -> G2 : forward (round-robin)
+G2 -> G2 : verify JWT
+G2 -> O : POST / (x-user-name)
+O -> K : OrderCreated
+O -> R : inventory.reserve
+O --> U : 202 Accepted (PENDING)
+
+R -> I : reserve command
+I -> I : check and\ndecrease stock
+I -> R : inventory.results\n(success)
+R -> O : result
+O -> K : OrderConfirmed
+
+par Notification and invoice in parallel
+  K -> NS : OrderConfirmed
+  NS -> RD : emit to room user:ana
+  RD -> G1 : pub/sub message
+  G1 --> U : WebSocket:\n"Order confirmed"
+else
+  K -> F : OrderConfirmed (trigger)
+  F -> F : handler() in a\nnew process
+  F -> K : InvoiceGenerated
+end
+
+K -> NS : InvoiceGenerated
+NS -> RD : emit to room user:ana
+RD -> G1 : pub/sub message
+G1 --> U : WebSocket:\n"Invoice ready"
+@enduml
