@@ -1,0 +1,28 @@
+@startuml solution
+!include _style.iuml
+skinparam nodesep 60
+skinparam ranksep 60
+skinparam rectangle {
+  BackgroundColor #E8F0FB
+  BorderColor #438DD5
+}
+skinparam database {
+  BackgroundColor #FDE7E4
+  BorderColor #C7524A
+}
+title With the Redis adapter, every instance gets every emit
+actor "Ana's browser" as ana
+rectangle "Load balancer\n(nginx)" as lb
+rectangle "Server 1\nhas Ana's socket:\ndelivers" as s1 #DCF5E3
+rectangle "Server 2\nemits to user:ana" as s2
+database "Redis\npub/sub channel" as redis
+rectangle "Backend event\n(order confirmed)" as ev
+
+ana -down-> lb : WebSocket
+lb -down-> s1
+ev -down-> s2
+s2 -down-> redis : 1. PUBLISH
+redis -up-> s1 : 2. message
+s1 -up-> ana : 3. push to browser
+s1 -[hidden]right- s2
+@enduml

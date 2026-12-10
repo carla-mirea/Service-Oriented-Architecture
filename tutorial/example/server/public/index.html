@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Scalable notifications demo</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; color: #1f2328; }
+      .status { padding: 10px 14px; border-radius: 8px; background: #eef1f5; margin: 16px 0; }
+      li { padding: 6px 0; border-bottom: 1px solid #eee; }
+      input, button { font: inherit; padding: 6px 10px; }
+      small { color: #57606a; }
+    </style>
+  </head>
+  <body>
+    <h1>Scalable notifications demo</h1>
+    <label>User: <input id="user" value="ana" /></label>
+    <button id="connect">Connect</button>
+    <div class="status" id="status">Not connected</div>
+    <ul id="list"></ul>
+
+    <!-- Served automatically by the Socket.IO server -->
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const status = document.getElementById("status");
+      const list = document.getElementById("list");
+      let socket;
+
+      document.getElementById("connect").onclick = () => {
+        socket?.disconnect();
+        const user = document.getElementById("user").value;
+        // websocket-only: one long-lived connection, no HTTP polling
+        socket = io({ auth: { user }, transports: ["websocket"] });
+
+        socket.on("welcome", (w) => {
+          status.textContent = `Connected as "${w.user}" to ${w.server}`;
+        });
+        socket.on("disconnect", () => (status.textContent = "Disconnected"));
+        socket.on("notification", (n) => {
+          const li = document.createElement("li");
+          li.innerHTML = `${n.text} <small>(emitted by ${n.from})</small>`;
+          list.prepend(li);
+        });
+      };
+    </script>
+  </body>
+</html>

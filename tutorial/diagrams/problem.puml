@@ -1,0 +1,22 @@
+@startuml problem
+!include _style.iuml
+skinparam nodesep 60
+skinparam ranksep 60
+skinparam rectangle { 
+  BackgroundColor #E8F0FB
+  BorderColor #438DD5
+}
+title Without a shared channel, the notification is lost
+actor "Ana's browser" as ana
+rectangle "Load balancer\n(nginx)" as lb
+rectangle "Server 1\nAna's WebSocket is here" as s1
+rectangle "Server 2\nemits to user:ana\n(no local sockets in the room)" as s2 #FDE7E4
+rectangle "Backend event\n(order confirmed)" as ev
+
+ana -down-> lb : WebSocket
+lb -down-> s1 : sticky connection
+lb -[hidden]down- s2
+ev -down-> s2 : handled here
+s2 .[#C7524A].> s1 : <color:#C7524A>no path: message dropped</color>
+s1 -[hidden]right- s2
+@enduml

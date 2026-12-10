@@ -1,0 +1,49 @@
+# Minimal example: scaling Socket.IO notifications with Redis.
+#   docker compose up --build                  -> WITH the Redis adapter (works)
+#   USE_REDIS_ADAPTER=false docker compose up  -> WITHOUT it (shows the problem)
+
+services:
+  # Load balancer: the browser only talks to nginx (http://localhost:8080)
+  nginx:
+    build: ./nginx
+    ports:
+      - "8080:80"
+    depends_on:
+      - server-1
+      - server-2
+
+  # Two instances of the SAME server. Ports 3001/3002 are published only
+  # so we can send a notification to a specific instance during the demo.
+  server-1:
+    build: ./server
+    init: true
+    environment:
+      SERVER_ID: server-1
+      REDIS_URL: redis://redis:6379
+      USE_REDIS_ADAPTER: ${USE_REDIS_ADAPTER:-true}
+    ports:
+      - "3001:3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  server-2:
+    build: ./server
+    init: true
+    environment:
+      SERVER_ID: server-2
+      REDIS_URL: redis://redis:6379
+      USE_REDIS_ADAPTER: ${USE_REDIS_ADAPTER:-true}
+    ports:
+      - "3002:3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10

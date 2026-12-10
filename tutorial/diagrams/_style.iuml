@@ -1,0 +1,11 @@
+' Shared look for all diagrams
+skinparam dpi 170
+skinparam defaultFontName Arial
+skinparam titleFontSize 22
+skinparam titleFontStyle bold
+skinparam wrapWidth 260
+skinparam ArrowFontSize 12
+skinparam nodesep 70
+skinparam ranksep 90
+skinparam ArrowColor #555555
+skinparam ArrowFontColor #333333
