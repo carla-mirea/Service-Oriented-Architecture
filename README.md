@@ -5,7 +5,7 @@ architecture: a secured REST API, load-balanced gateways, a message broker, even
 streaming, a serverless function, live server-side notifications and micro frontends,
 all running in Docker.
 
-![App](docs/images/app-screenshot.png)
+![App](soa-shop/docs/images/app-screenshot.png)
 
 ## Run it
 
@@ -41,7 +41,7 @@ Stop everything with `docker compose down`.
 | `redis` | Redis | Pub/sub linking the WebSockets of all gateways |
 | `shell`, `mfe-orders`, `mfe-notifications` | React, Vite | Shell app + two micro frontends loaded at runtime as Web Components |
 
-Diagrams (C4 + UML): [docs/architecture.md](docs/architecture.md)
+Diagrams (C4 + UML): [docs/architecture.md](soa-shop/docs/architecture.md)
 
 ## REST API (through `http://localhost:8080`)
 
